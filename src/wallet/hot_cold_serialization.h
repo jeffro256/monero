@@ -216,19 +216,18 @@ BEGIN_SERIALIZE_OBJECT_FN(exported_carrot_transfer_details, uint32_t version = (
     if (v.flags.m_has_pid)
     {
         FIELD_F(payment_id)
+    }
+    else
+    {
+        v.payment_id = carrot::null_payment_id;
+    }
+    if (v.flags.m_coinbase)
+    {
         v.subaddr_index = {0, 0};
     }
-    else // !m_has_pid
+    else
     {
-        if (v.flags.m_coinbase)
-        {
-            v.subaddr_index = {0, 0};
-        }
-        else
-        {
-            FIELD_F(subaddr_index)
-        }
-        v.payment_id = carrot::null_payment_id;
+        FIELD_F(subaddr_index)
     }
     VARINT_FIELD_F(amount)
     FIELD_F(janus_anchor)

@@ -333,6 +333,7 @@ TEST(wallet_hot_cold, export_import_simple)
     //   n. carrot v1 normal integrated
     //   o. carrot v1 special subaddress
     //   p. carrot v1 internal subaddress (@TODO)
+    //   q. carrot v1 normal subaddress, integrated
     //
     // All enotes are addressed to the main address in 2-out non-coinbase txs or 1-out coinbase txs.
     // We also don't test reorgs here.
@@ -822,6 +823,42 @@ TEST(wallet_hot_cold, export_import_simple)
     }
 
     // p. carrot v1 internal subaddress (@TODO)
+
+    // q. carrot v1 normal tx subaddress, integrated
+    {
+        cryptonote::account_base aether;
+        aether.generate();
+        const std::uint64_t block_index = 21;
+        const rct::xmr_amount amount = rct::randXmrAmount(COIN);
+        const std::uint64_t global_output_index = 1000;
+        const carrot::subaddress_index_extended bob_subaddr_index{
+            .index = carrot::mock::gen_subaddress_index(),
+            .derive_type = carrot::AddressDeriveType::PreCarrot};
+        carrot::CarrotDestinationV1 bob_subaddr = bob_hot.subaddress(bob_subaddr_index);
+        bob_subaddr.payment_id = carrot::gen_payment_id(); /// @note the modified PID
+        const cryptonote::transaction tx = mock::construct_carrot_pruned_transaction_fake_inputs(
+            {{bob_subaddr, amount, carrot::gen_janus_anchor()}},
+            {},
+            aether.get_keys());
+        ASSERT_EQ(2, tx.version);
+        ASSERT_EQ(0, tx.unlock_time);
+        ASSERT_EQ(1, tx.vin.size());
+        ASSERT_EQ(2, tx.vout.size());
+        const wallet2_basic::transfer_container scanned_enotes =
+            hot_scan_into_transfer_details(bob_hot, tx, block_index, global_output_index);
+        ASSERT_EQ(1, scanned_enotes.size());
+        EXPECT_TRUE(compare_transfer_details_output_points(scanned_enotes.front(), tx));
+        EXPECT_TRUE(verify_cold_sal(scanned_enotes.front()));
+        const tools::wallet::cold::exported_carrot_transfer_details etd
+            = tools::wallet::cold::export_cold_carrot_output(scanned_enotes.front(), bob_hot.cn_addr_dev);
+        EXPECT_TRUE(etd.flags.m_has_pid);
+        EXPECT_EQ(bob_subaddr.payment_id, etd.payment_id);
+        const wallet2_basic::transfer_details imported_td = tools::wallet::cold::import_cold_carrot_output(etd,
+            bob_cold.cn_addr_dev,
+            bob_cold.key_image_dev.get());
+        EXPECT_TRUE(compare_transfer_details_by_opening_hint(scanned_enotes.at(0), imported_td, bob_hot.k_view_incoming_dev));
+        EXPECT_TRUE(verify_cold_sal(imported_td));
+    }
 }
 
 namespace
@@ -861,6 +898,7 @@ TEST(wallet_hot_cold, export_serialization_completeness)
     //   n. carrot v1 normal integrated
     //   o. carrot v1 special subaddress
     //   p. carrot v1 internal subaddress (@TODO)
+    //   q. carrot v1 normal subaddress, integrated
 
     carrot::mock::mock_carrot_and_legacy_keys bob_cold;
     bob_cold.generate();
@@ -1276,6 +1314,38 @@ TEST(wallet_hot_cold, export_serialization_completeness)
     }
 
     // p. carrot v1 internal subaddress tx (@TODO)
+
+    // q. carrot v1 normal subaddress, integrated tx
+    {
+        cryptonote::account_base aether;
+        aether.generate();
+        const std::uint64_t block_index = 21;
+        const rct::xmr_amount amount = rct::randXmrAmount(COIN);
+        const std::uint64_t global_output_index = 1000;
+        const carrot::subaddress_index_extended bob_subaddr_index{
+            .index = carrot::mock::gen_subaddress_index(),
+            .derive_type = carrot::AddressDeriveType::PreCarrot};
+        carrot::CarrotDestinationV1 bob_subaddr = bob_hot.subaddress(bob_subaddr_index);
+        bob_subaddr.payment_id = carrot::gen_payment_id(); /// @note the modified PID
+        const cryptonote::transaction tx = mock::construct_carrot_pruned_transaction_fake_inputs(
+            {{bob_subaddr, amount, carrot::gen_janus_anchor()}},
+            {},
+            aether.get_keys());
+        ASSERT_EQ(2, tx.version);
+        ASSERT_EQ(0, tx.unlock_time);
+        ASSERT_EQ(1, tx.vin.size());
+        ASSERT_EQ(2, tx.vout.size());
+        const wallet2_basic::transfer_container scanned_enotes =
+            hot_scan_into_transfer_details(bob_hot, tx, block_index, global_output_index);
+        ASSERT_EQ(1, scanned_enotes.size());
+        const tools::wallet::cold::exported_carrot_transfer_details etd
+            = tools::wallet::cold::export_cold_carrot_output(scanned_enotes.front(), bob_hot.cn_addr_dev);
+        const wallet2_basic::transfer_details imported_td = tools::wallet::cold::import_cold_carrot_output(etd,
+            bob_cold.cn_addr_dev,
+            bob_cold.key_image_dev.get());
+        EXPECT_EQ(amount, imported_td.amount());
+        EXPECT_TRUE(verify_serialization_completeness(etd));
+    }
 }
 
 TEST(wallet_hot_cold, sign_transfer_stateless_1in_cryptonote_spender)

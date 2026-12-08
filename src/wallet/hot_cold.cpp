@@ -133,10 +133,29 @@ static void choose_used_legacy_tx_pubkey(const crypto::public_key &onetime_addre
 {
     for (int tries = 0; tries < 2; ++tries)
     {
-        if (1 == tries && additional_ephemeral_tx_pubkeys.size() <= local_output_index)
+        // set candidate R'
+        bool skip = false;
+        switch (tries)
+        {
+        case 0:
+            used_ephemeral_tx_pubkey_out = main_ephemeral_tx_pubkey;
+            break;
+        case 1:
+            if (additional_ephemeral_tx_pubkeys.size() <= local_output_index)
+                skip = true;
+            else
+                used_ephemeral_tx_pubkey_out = additional_ephemeral_tx_pubkeys.at(local_output_index);
+            break;
+        case 2:
+            used_ephemeral_tx_pubkey_out = {{1}}; // identity fallback for historical purposes
+            break;
+        default:
+            CARROT_THROW(carrot::carrot_logic_error, "bad try value");
+        }
+        if (skip)
             continue;
-        used_ephemeral_tx_pubkey_out = tries
-            ? additional_ephemeral_tx_pubkeys.at(local_output_index) : main_ephemeral_tx_pubkey;
+
+        // try re-deriving K^j_s using that R'
         crypto::public_key_memsafe kd_pk;
         if (!addr_dev.view_key_scalar_mult8_ed25519(used_ephemeral_tx_pubkey_out, kd_pk))
             continue;
@@ -154,7 +173,7 @@ static void choose_used_legacy_tx_pubkey(const crypto::public_key &onetime_addre
     }
 
     CARROT_THROW(carrot::unexpected_scan_failure,
-        "Cannot choose ephemeral tx pubkey: neither works for given one-time address");
+        "Cannot choose ephemeral tx pubkey: none works for given one-time address");
 }
 //-------------------------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------------------------
@@ -737,6 +756,9 @@ wallet2_basic::transfer_details import_cold_carrot_output(const exported_carrot_
     addr_dev.get_address_pubkeys(subaddr_index,
         destination.address_spend_pubkey,
         destination.address_view_pubkey);
+
+    CHECK_AND_ASSERT_THROW_MES(etd.flags.m_selfsend || !etd.flags.m_enote_type_change,
+        "cannot import transfer details: CHANGE enote_type only allowed in selfsends");
 
     // Use exported_carrot_transfer_details to make payment proposals to ourselves,
     // then construct transaction outputs & opening hints and set amount blinding factor
