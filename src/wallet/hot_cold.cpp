@@ -1191,17 +1191,19 @@ void sign_pre_carrot_tx_set(const UnsignedPreCarrotTransactionSet &unsigned_txs,
             additional_tx_keys_out[txid] = additional_tx_keys;
         }
 
-        std::string key_images;
+        std::string &key_images = ptx.key_images;
+        key_images.reserve(67 * ptx.tx.vin.size());
         const bool all_are_txin_to_key = std::all_of(ptx.tx.vin.begin(), ptx.tx.vin.end(),
             [&](const cryptonote::txin_v& s_e) -> bool
             {
                 CHECKED_GET_SPECIFIC_VARIANT(s_e, const cryptonote::txin_to_key, in, false);
-                key_images += epee::string_tools::pod_to_hex(in.k_image) + " ";
+                key_images += '<';
+                key_images += epee::string_tools::pod_to_hex(in.k_image);
+                key_images += "> ";
                 return true;
             });
         THROW_WALLET_EXCEPTION_IF(!all_are_txin_to_key, error::unexpected_txin_type, ptx.tx);
 
-        ptx.key_images = key_images;
         ptx.fee = 0;
         for (const auto &i: sd.sources) ptx.fee += i.amount;
         for (const auto &i: sd.splitted_dsts) ptx.fee -= i.amount;
